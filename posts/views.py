@@ -1,10 +1,16 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework import status
+from rest_framework import status, serializers
+from django.contrib.auth import authenticate, get_user_model
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.authentication import TokenAuthentication
+
 from .models import User, Post, Comment
 from .serializers import UserSerializer, PostSerializer, CommentSerializer
+from .permissions import IsPostAuthor
 
-# This replaces get_users and create_user
+User = get_user_model()
+
 class UserListCreate(APIView):
     def get(self, request):
         users = User.objects.all()
@@ -18,7 +24,6 @@ class UserListCreate(APIView):
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-# This replaces get_posts and create_post
 class PostListCreate(APIView):
     def get(self, request):
         posts = Post.objects.all()
@@ -32,7 +37,6 @@ class PostListCreate(APIView):
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-# This adds the new Comment functionality
 class CommentListCreate(APIView):
     def get(self, request):
         comments = Comment.objects.all()
@@ -46,9 +50,18 @@ class CommentListCreate(APIView):
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+class PostDetailView(APIView):
+    permission_classes = [IsAuthenticated, IsPostAuthor]
+    def get(self, request, pk):
+        try:
+            post = Post.objects.get(pk=pk)
+            self.check_object_permissions(request, post)
+            return Response({"content": post.content})
+        except Post.DoesNotExist:
+            return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
-
-
-
-        
-
+class ProtectedView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        return Response({"message": "Authenticated!"})
