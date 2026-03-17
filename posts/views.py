@@ -8,6 +8,7 @@ from rest_framework.authentication import TokenAuthentication
 from .models import User, Post, Comment
 from .serializers import UserSerializer, PostSerializer, CommentSerializer
 from .permissions import IsPostAuthor
+from singletons.logger_singleton import LoggerSingleton
 
 User = get_user_model()
 
@@ -65,3 +66,6 @@ class ProtectedView(APIView):
     permission_classes = [IsAuthenticated]
     def get(self, request):
         return Response({"message": "Authenticated!"})
+    
+logger = LoggerSingleton().get_logger()
+logger.info("API initialized successfully.")
