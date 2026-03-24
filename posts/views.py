@@ -10,6 +10,9 @@ from .serializers import UserSerializer, PostSerializer, CommentSerializer
 from .permissions import IsPostAuthor
 from singletons.logger_singleton import LoggerSingleton
 from django.contrib.auth import get_user_model
+from allauth.socialaccount.providers.google.views import GoogleOAuth2Adapter
+from allauth.socialaccount.providers.oauth2.client import OAuth2Client
+from dj_rest_auth.registration.views import SocialLoginView
 
 User = get_user_model()
 
@@ -119,3 +122,8 @@ class PostCommentView(APIView):
         comments = Comment.objects.filter(post_id=pk)
         serializer = CommentSerializer(comments, many=True)
         return Response(serializer.data)
+
+class GoogleLogin(SocialLoginView):
+    adapter_class = GoogleOAuth2Adapter
+    callback_url = "https://127.0.0.1:8000/accounts/google/login/callback/" # Your frontend URL
+    client_class = OAuth2Client
