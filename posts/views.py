@@ -13,6 +13,8 @@ from django.contrib.auth import get_user_model
 from allauth.socialaccount.providers.google.views import GoogleOAuth2Adapter
 from allauth.socialaccount.providers.oauth2.client import OAuth2Client
 from dj_rest_auth.registration.views import SocialLoginView
+from django.core.paginator import Paginator
+from rest_framework.pagination import PageNumberPagination
 
 User = get_user_model()
 
@@ -127,3 +129,31 @@ class GoogleLogin(SocialLoginView):
     adapter_class = GoogleOAuth2Adapter
     callback_url = "https://127.0.0.1:8000/accounts/google/login/callback/" # Your frontend URL
     client_class = OAuth2Client
+
+class FeedPagination(PageNumberPagination):
+    page_size = 10  # Number of posts per page
+    page_size_query_param = 'page_size'
+    max_page_size = 100
+
+class NewsFeedView(APIView):
+    permission_classes = [IsAuthenticated]
+    # If you use JWT for Google login, keep this consistent with your other views
+    authentication_classes = [TokenAuthentication] 
+
+    def get(self, request):
+        # 1. Fetch posts sorted by newest first (-created_at)
+        # Ensure your Post model has a 'created_at' field!
+        posts = Post.objects.all().order_by('-created_at')
+
+        # 2. Setup Pagination (10 posts per page)
+        paginator = PageNumberPagination()
+        paginator.page_size = 10
+        
+        result_page = paginator.paginate_queryset(posts, request)
+        
+        # 3. Serialize the page of data
+        serializer = PostSerializer(result_page, many=True)
+        
+        # 4. Return paginated response (includes 'next' and 'previous' links)
+        return paginator.get_paginated_response(serializer.data)
+

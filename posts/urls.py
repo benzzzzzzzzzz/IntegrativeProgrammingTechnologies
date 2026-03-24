@@ -3,6 +3,8 @@ from .views import UserListCreate, PostListCreate, CommentListCreate
 from .views import GoogleLogin, PostListCreate
 
 from django.urls import path
+from posts.views import NewsFeedView
+
 from .views import (
     UserListCreate, 
     PostListCreate, 
@@ -22,4 +24,5 @@ urlpatterns = [
     path('<int:pk>/comment/', PostCommentView.as_view(), name='post-comment-create'), # POST /posts/1/comment/
     path('<int:pk>/comments/', PostCommentView.as_view(), name='post-comment-list'), # GET /posts/1/comments/
     path('protected/', ProtectedView.as_view(), name='protected-view'),
+    path('feed/', NewsFeedView.as_view(), name='news-feed'),
 ]
