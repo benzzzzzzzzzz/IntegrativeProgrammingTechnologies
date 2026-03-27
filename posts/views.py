@@ -15,6 +15,9 @@ from allauth.socialaccount.providers.oauth2.client import OAuth2Client
 from dj_rest_auth.registration.views import SocialLoginView
 from django.core.paginator import Paginator
 from rest_framework.pagination import PageNumberPagination
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import cache_page
+from django.db.models import Q
 
 User = get_user_model()
 
@@ -137,23 +140,37 @@ class FeedPagination(PageNumberPagination):
 
 class NewsFeedView(APIView):
     permission_classes = [IsAuthenticated]
-    # If you use JWT for Google login, keep this consistent with your other views
     authentication_classes = [TokenAuthentication] 
 
+    @method_decorator(cache_page(60))
     def get(self, request):
-        # 1. Fetch posts sorted by newest first (-created_at)
-        # Ensure your Post model has a 'created_at' field!
         posts = Post.objects.all().order_by('-created_at')
 
-        # 2. Setup Pagination (10 posts per page)
+        # Setup Pagination (10 posts per page)
         paginator = PageNumberPagination()
         paginator.page_size = 10
         
         result_page = paginator.paginate_queryset(posts, request)
         
-        # 3. Serialize the page of data
+        # Serialize the page of data
         serializer = PostSerializer(result_page, many=True)
         
-        # 4. Return paginated response (includes 'next' and 'previous' links)
+        # Return paginated response (includes 'next' and 'previous' links)
         return paginator.get_paginated_response(serializer.data)
+
+'''
+class NewsFeedView(APIView):
+
+    @method_decorator(cache_page(60))
+    def get(self, request):
+        # Your existing pagination/sorting logic here
+        posts = Post.objects.filter(
+            Q(privacy='public') | Q(author=request.user)
+        ).order_by('-created_at')
+        
+        paginator = PageNumberPagination()
+        result_page = paginator.paginate_queryset(posts, request)
+        serializer = PostSerializer(result_page, many=True)
+        return paginator.get_paginated_response(serializer.data)
+    '''
 
