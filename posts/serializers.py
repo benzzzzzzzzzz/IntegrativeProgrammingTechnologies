@@ -13,10 +13,12 @@ class UserSerializer(serializers.ModelSerializer):
 class PostSerializer(serializers.ModelSerializer):
     comments = serializers.StringRelatedField(many=True, read_only=True)
     likes_count = serializers.SerializerMethodField()
+    # FIX: Make author read_only so Postman doesn't require you to type an ID
+    author = serializers.ReadOnlyField(source='author.username')
 
     class Meta:
         model = Post
-        fields = ['id', 'content', 'author', 'created_at', 'comments', 'likes_count']
+        fields = ['id', 'content', 'author', 'created_at', 'comments', 'likes_count', 'privacy']
 
     def get_likes_count(self, obj):
         return obj.likes.count()

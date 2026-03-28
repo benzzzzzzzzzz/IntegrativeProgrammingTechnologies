@@ -4,7 +4,6 @@ from rest_framework import status, serializers
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.authentication import TokenAuthentication
-
 from .models import Post, Comment, Like
 from .serializers import UserSerializer, PostSerializer, CommentSerializer
 from .permissions import IsPostAuthor
@@ -35,15 +34,21 @@ class UserListCreate(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class PostListCreate(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
     def get(self, request):
-        posts = Post.objects.all()
+        posts = Post.objects.filter(
+            Q(privacy='public') | Q(author=request.user)
+        ).order_by('-created_at')
         serializer = PostSerializer(posts, many=True)
         return Response(serializer.data)
 
     def post(self, request):
         serializer = PostSerializer(data=request.data)
         if serializer.is_valid():
-            serializer.save()
+            # FIX: Automatically set the author to the logged-in user
+            serializer.save(author=request.user)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -61,14 +66,45 @@ class CommentListCreate(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class PostDetailView(APIView):
-    permission_classes = [IsAuthenticated, IsPostAuthor]
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+    
     def get(self, request, pk):
         try:
             post = Post.objects.get(pk=pk)
-            self.check_object_permissions(request, post)
-            return Response({"content": post.content})
+            if post.privacy == 'private' and post.author != request.user:
+                return Response({"error": "This post is private."}, status=status.HTTP_403_FORBIDDEN)
+            
+            serializer = PostSerializer(post)
+            return Response(serializer.data)
         except Post.DoesNotExist:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+    
+    def delete(self, request, pk):
+        """
+        RBAC Logic: 
+        1. If User is Admin -> Allow Delete
+        2. If User is Author -> Allow Delete
+        3. Otherwise -> 403 Forbidden
+        """
+        try:
+            post = Post.objects.get(pk=pk)
+            
+            # The RBAC Check
+            if request.user.role == 'admin' or post.author == request.user:
+                post.delete()
+                logger.info(f"Post {pk} deleted by {request.user.username}")
+                return Response({"message": "Post deleted successfully"}, status=status.HTTP_204_NO_CONTENT)
+            
+            # If neither Admin nor Author
+            #logger.warning(f"Unauthorized delete attempt on post {pk} by {request.user.username}")
+            return Response(
+                {"error": "You do not have permission to delete this post."}, 
+                status=status.HTTP_403_FORBIDDEN
+            )
+            
+        except Post.DoesNotExist:
+            return Response({"error": "Post not found"}, status=status.HTTP_404_NOT_FOUND)
 
 class ProtectedView(APIView):
     authentication_classes = [TokenAuthentication]
@@ -144,7 +180,9 @@ class NewsFeedView(APIView):
 
     @method_decorator(cache_page(60))
     def get(self, request):
-        posts = Post.objects.all().order_by('-created_at')
+        posts = Post.objects.filter(
+            Q(privacy='public') | Q(author=request.user)
+        ).order_by('-created_at')
 
         # Setup Pagination (10 posts per page)
         paginator = PageNumberPagination()
@@ -158,19 +196,24 @@ class NewsFeedView(APIView):
         # Return paginated response (includes 'next' and 'previous' links)
         return paginator.get_paginated_response(serializer.data)
 
-'''
-class NewsFeedView(APIView):
+class CommentDetailView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
 
-    @method_decorator(cache_page(60))
-    def get(self, request):
-        # Your existing pagination/sorting logic here
-        posts = Post.objects.filter(
-            Q(privacy='public') | Q(author=request.user)
-        ).order_by('-created_at')
-        
-        paginator = PageNumberPagination()
-        result_page = paginator.paginate_queryset(posts, request)
-        serializer = PostSerializer(result_page, many=True)
-        return paginator.get_paginated_response(serializer.data)
-    '''
-
+    def delete(self, request, pk):
+        try:
+            comment = Comment.objects.get(pk=pk)
+            
+            # RBAC Check: Is the user an Admin OR the person who wrote the comment?
+            if request.user.role == 'admin' or comment.author == request.user:
+                comment.delete()
+                logger.info(f"Comment {pk} deleted by {request.user.username}")
+                return Response({"message": "Comment deleted successfully"}, status=status.HTTP_204_NO_CONTENT)
+            
+            # If they are neither
+            return Response(
+                {"error": "You do not have permission to delete this comment."}, 
+                status=status.HTTP_403_FORBIDDEN
+            )
+        except Comment.DoesNotExist:
+            return Response({"error": "Comment not found"}, status=status.HTTP_404_NOT_FOUND)
