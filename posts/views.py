@@ -4,8 +4,8 @@ from rest_framework import status, serializers
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.authentication import TokenAuthentication
-from .models import Post, Comment, Like
-from .serializers import UserSerializer, PostSerializer, CommentSerializer
+from .models import Post, Comment, Like, Task
+from .serializers import UserSerializer, PostSerializer, CommentSerializer, TaskSerializer
 from .permissions import IsPostAuthor
 from singletons.logger_singleton import LoggerSingleton
 from django.contrib.auth import get_user_model
@@ -217,3 +217,84 @@ class CommentDetailView(APIView):
             )
         except Comment.DoesNotExist:
             return Response({"error": "Comment not found"}, status=status.HTTP_404_NOT_FOUND)
+        
+class TaskListCreateView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        tasks = Task.objects.all()
+        serializer = TaskSerializer(tasks, many=True)
+        return Response(serializer.data)
+
+    def post(self, request):
+        serializer = TaskSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save(creator=request.user)
+            logger.info(f"Task created by {request.user.username}")
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class TaskAssignView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        try:
+            task = Task.objects.get(pk=pk)
+            target_user_id = request.data.get('user_id')
+            target_user = User.objects.get(id=target_user_id)
+
+            # RBAC + Relationship Check: Assign to followers OR if Admin
+            is_follower = request.user.following.filter(id=target_user_id).exists()
+            
+            if request.user.role == 'admin' or is_follower:
+                task.assigned_to = target_user
+                task.save()
+                logger.info(f"Task {pk} assigned to {target_user.username} by {request.user.username}")
+                return Response({"message": f"Task assigned to {target_user.username}"})
+            
+            return Response({"error": "You can only assign tasks to users you follow."}, status=status.HTTP_403_FORBIDDEN)
+        except (Task.DoesNotExist, User.DoesNotExist):
+            return Response({"error": "Resource not found"}, status=status.HTTP_404_NOT_FOUND)
+
+class TaskShareView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        try:
+            task = Task.objects.get(pk=pk)
+            # Logic: Create a new post that "links" to the task
+            post = Post.objects.create(
+                author=request.user,
+                content=f"I am working on this task: {task.title}",
+                shared_task=task,
+                privacy='public'
+            )
+            logger.info(f"Task {pk} shared as Post {post.id} by {request.user.username}")
+            return Response({"message": "Task shared to feed successfully", "post_id": post.id})
+        except Task.DoesNotExist:
+            return Response({"error": "Task not found"}, status=status.HTTP_404_NOT_FOUND)
+        
+class UserFollowView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        try:
+            user_to_follow = User.objects.get(pk=pk)
+            if user_to_follow == request.user:
+                return Response({"error": "You cannot follow yourself."}, status=status.HTTP_400_BAD_REQUEST)
+            
+            # Logic: Add the user to the 'following' list
+            # Note: Because of symmetrical=False, this only goes one way!
+            if request.user.following.filter(id=pk).exists():
+                request.user.following.remove(user_to_follow)
+                return Response({"message": f"Unfollowed {user_to_follow.username}"})
+            else:
+                request.user.following.add(user_to_follow)
+                return Response({"message": f"Now following {user_to_follow.username}"})
+                
+        except User.DoesNotExist:
+            return Response({"error": "User not found"}, status=status.HTTP_404_NOT_FOUND)

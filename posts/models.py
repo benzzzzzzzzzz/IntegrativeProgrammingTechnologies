@@ -16,14 +16,30 @@ class User(AbstractUser):
     role = models.CharField(max_length=10, choices=ROLE_CHOICES, default=USER)
 
     # These related_names prevent the "Reverse accessor clash" errors
+    # FEATURE: Assignment Logic needs a relationship
+    # We use 'self' to allow users to follow each other
+    followers = models.ManyToManyField('self', symmetrical=False, related_name='following', blank=True)
     groups = models.ManyToManyField(Group, related_name='posts_user_groups', blank=True)
     user_permissions = models.ManyToManyField(Permission, related_name='posts_user_permissions', blank=True)
 
-# 2. POST MODEL (Combined into one definition)
+class Task(models.Model):
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    creator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="created_tasks")
+    assigned_to = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="assigned_tasks")
+    is_completed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Task: {self.title} (Assigned to: {self.assigned_to})"
+
 class Post(models.Model):
     author = models.ForeignKey(settings.AUTH_USER_MODEL, related_name='posts', on_delete=models.CASCADE)
     content = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+    # FEATURE: Sharing Tasks as Posts
+    shared_task = models.ForeignKey(Task, on_delete=models.SET_NULL, null=True, blank=True, related_name='shared_posts')
     
     # Privacy Settings for RBAC/Privacy task
     PUBLIC = 'public'

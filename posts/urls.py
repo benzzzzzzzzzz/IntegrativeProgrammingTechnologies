@@ -3,9 +3,12 @@ from .views import UserListCreate, PostListCreate, CommentListCreate, CommentDet
 from .views import GoogleLogin, PostListCreate
 
 from django.urls import path
-from posts.views import NewsFeedView
+from posts.views import NewsFeedView, UserFollowView
 
 from .views import (
+    TaskListCreateView, 
+    TaskAssignView, 
+    TaskShareView,
     UserListCreate, 
     PostListCreate, 
     PostDetailView,
@@ -26,4 +29,8 @@ urlpatterns = [
     path('protected/', ProtectedView.as_view(), name='protected-view'),
     path('feed/', NewsFeedView.as_view(), name='news-feed'),
     path('comments/<int:pk>/', CommentDetailView.as_view(), name='comment-detail'),
+    path('tasks/', TaskListCreateView.as_view(), name='task-list-create'), # View all tasks or create a new one
+    path('tasks/<int:pk>/assign/', TaskAssignView.as_view(), name='task-assign'), # Assign a specific task to a follower (e.g., tasks/5/assign/)
+    path('tasks/<int:pk>/share/', TaskShareView.as_view(), name='task-share'), # Share a task as a post on the Connectly feed (e.g., tasks/5/share/)
+    path('users/<int:pk>/follow/', UserFollowView.as_view(), name='user-follow'),
 ]
